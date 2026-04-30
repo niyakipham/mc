@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minecraft Cloudflare Tunnel | Trải nghiệm kết nối không giới hạn</title>
+    <meta name="description" content="Tài liệu hướng dẫn chuyên sâu về thiết lập Client để truy cập server Minecraft qua Cloudflare Tunnel.">
+    
+    <!-- Favicon -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎮</text></svg>">
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;700;800&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css" rel="stylesheet"/>
+
+    <style>
+        /* COLOR PALETTE KẾT THỪA TỪ ANISUB-CLI */
+        :root {
+            --bg: #07080f;
+            --bg-2: #0c0d1a;
+            --surface: rgba(255, 255, 255, 0.03);
+            --surface-hover: rgba(255, 255, 255, 0.06);
+            --border: rgba(255, 255, 255, 0.07);
+            --border-bright: rgba(255, 255, 255, 0.14);
+            --text: #eef0ff;
+            --text-muted: #9ba1cc;
+            --text-dim: #5c628a;
+            
+            /* Gradient Accents */
+            --accent: #8b7fff;
+            --accent-2: #34e0c8;
+            --accent-3: #f472b6;
+            --accent-glow: rgba(139, 127, 255, 0.25);
+            
+            --font-display: 'Syne', sans-serif;
+            --font-body: 'DM Sans', sans-serif;
+            --font-mono: 'Space Mono', monospace;
+            color-scheme: dark;
+        }
+
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        html { scroll-behavior: smooth; }
+
+        body {
+            font-family: var(--font-body);
+            background-color: var(--bg);
+            color: var(--text);
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+            text-rendering: optimizeLegibility;
+        }
+
+        ::selection { background: var(--accent); color: #fff; text-shadow: 0 0 8px rgba(255,255,255,0.5); }
+
+        /* NOISE TEXTURE */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.035'/%3E%3C/svg%3E");
+            pointer-events: none;
+            z-index: 9999;
+        }
+
+        /* AURORA BG */
+        .aurora {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            overflow: hidden;
+            pointer-events: none;
+        }
+        .aurora-blob {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(120px);
+            opacity: 0.15;
+            animation: drift 20s ease-in-out infinite alternate;
+        }
+        .aurora-blob:nth-child(1) { width: 70vw; height: 70vw; background: var(--accent); top: -20%; left: -10%; animation-duration: 22s; }
+        .aurora-blob:nth-child(2) { width: 50vw; height: 50vw; background: var(--accent-2); top: 30%; right: -10%; animation-duration: 28s; animation-delay: -5s; }
+        .aurora-blob:nth-child(3) { width: 60vw; height: 60vw; background: var(--accent-3); bottom: -20%; left: 20%; animation-duration: 25s; animation-delay: -10s; }
+        
+        @keyframes drift {
+            0% { transform: translate(0,0) scale(1) rotate(0deg); }
+            50% { transform: translate(3vw, -2vh) scale(1.05) rotate(5deg); }
+            100% { transform: translate(-2vw, 4vh) scale(0.95) rotate(-5deg); }
+        }
+
+        /* GRID OVERLAY */
+        .grid-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            background-image:
+                linear-gradient(var(--border) 1px, transparent 1px),
+                linear-gradient(90deg, var(--border) 1px, transparent 1px);
+            background-size: 60px 60px;
+            mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, rgba(0,0,0,0.6) 20%, transparent 80%);
+            -webkit-mask-image: radial-gradient(ellipse 90% 70% at 50% 0%, rgba(0,0,0,0.6) 20%, transparent 80%);
+            pointer-events: none;
+        }
+
+        /* CORE LAYOUT */
+        .container { width: 92%; max-width: 1200px; margin: 0 auto; }
+        section { padding: clamp(5rem, 12vh, 9rem) 0; position: relative; }
+
+        /* NAVIGATION */
+        .nav {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            z-index: 100;
+            padding: 1.25rem 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .nav.scrolled {
+            background: rgba(7, 8, 15, 0.85);
+            border-bottom: 1px solid var(--border);
+            backdrop-filter: blur(24px) saturate(180%);
+            padding: 1rem 2rem;
+        }
+        .nav-logo {
+            font-family: var(--font-display);
+            font-weight: 800;
+            font-size: 1.15rem;
+            letter-spacing: -0.02em;
+            text-decoration: none;
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            transition: transform 0.3s;
+        }
+        .nav-logo:hover { transform: scale(1.02); }
+        .nav-logo .logo-dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+            background: var(--accent);
+            box-shadow: 0 0 15px var(--accent);
+            animation: pulse-dot 2s ease-in-out infinite;
+        }
+        @keyframes pulse-dot {
+            0%, 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 15px var(--accent); }
+            50% { opacity: 0.5; transform: scale(0.85); box-shadow: 0 0 5px var(--accent); }
+        }
+        .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 2.5rem;
+            list-style: none;
+        }
+        .nav-links a {
+            text-decoration: none;
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            font-weight: 500;
+            transition: color 0.3s, text-shadow 0.3s;
+            position: relative;
+        }
+        .nav-links a::after {
+            content: ''; position: absolute; bottom: -4px; left: 0; width: 0%; height: 2px;
+            background: var(--accent); transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            border-radius: 2px;
+        }
+        .nav-links a:hover { color: var(--text); text-shadow: 0 0 10px rgba(255,255,255,0.2); }
+        .nav-links a:hover::after { width: 100%; }
+        
+        .nav-cta {
+            text-decoration: none;
+            color: var(--text);
+            background: linear-gradient(135deg, var(--accent), #6855e0);
+            padding: 0.6rem 1.4rem;
+            border-radius: 12px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            font-family: var(--font-display);
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            box-shadow: 0 4px 20px var(--accent-glow);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .nav-cta:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(124,106,255,0.4); border-color: rgba(255,255,255,0.3); }
+        
+        @media (max-width: 768px) { .nav-links { display: none; } }
+
+        /* HERO SECTION */
+        .hero {
+            min-height: 100svh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 8rem 0 4rem;
+            position: relative;
+        }
+
+        .hero-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+            padding: 0.45rem 1.2rem;
+            border: 1px solid var(--border-bright);
+            border-radius: 100px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            margin-bottom: 2.5rem;
+            background: rgba(255,255,255,0.02);
+            backdrop-filter: blur(12px);
+            opacity: 0;
+            transition: border-color 0.3s;
+        }
+        .hero-badge:hover { border-color: var(--accent); color: var(--text); }
+        .hero-badge .badge-dot {
+            width: 6px; height: 6px;
+            border-radius: 50%;
+            background: var(--accent-2);
+            box-shadow: 0 0 10px var(--accent-2);
+            animation: pulse-dot 1.5s ease-in-out infinite;
+        }
+
+        .hero h1 {
+            font-family: var(--font-display);
+            font-size: clamp(3.5rem, 10vw, 8rem);
+            font-weight: 800;
+            line-height: 1;
+            letter-spacing: -0.04em;
+            margin-bottom: 0.2em;
+        }
+        .hero h1 .word { 
+             display: inline-block; 
+             overflow: hidden; 
+             padding-bottom: 0.1em; 
+             vertical-align: bottom; 
+         }
+        .hero h1 .word-inner { 
+             display: inline-block; 
+             transform: translateY(105%); 
+         }
+        .hero h1 .dim { color: var(--text-dim); }
+        
+        .hero h1 .grd {
+            background: linear-gradient(135deg, #a78bfa 0%, #8b7fff 40%, #34e0c8 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            position: relative;
+        }
+
+        .hero-sub {
+            max-width: 55ch;
+            font-size: clamp(1.05rem, 2vw, 1.25rem);
+            color: var(--text-muted);
+            line-height: 1.8;
+            margin: 1.5rem auto 3.5rem;
+            opacity: 0;
+            font-weight: 400;
+            font-style: italic;
+        }
+
+        .hero-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1.2rem;
+            justify-content: center;
+            opacity: 0;
+        }
+
+        /* BUTTONS */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+            padding: 0.9rem 2rem;
+            border-radius: 12px;
+            font-family: var(--font-display);
+            font-size: 0.95rem;
+            font-weight: 700;
+            text-decoration: none;
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            cursor: pointer;
+            border: none;
+            position: relative;
+            overflow: hidden;
+        }
+        .btn::before {
+            content: ''; position: absolute; inset: 0; background: rgba(255,255,255,0.1);
+            opacity: 0; transition: opacity 0.3s;
+        }
+        .btn:hover::before { opacity: 1; }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent), #6855e0);
+            color: #fff;
+            box-shadow: 0 8px 30px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.2);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .btn-primary:hover {
+            transform: translateY(-4px) scale(1.02);
+            box-shadow: 0 16px 40px rgba(124,106,255,0.5);
+        }
+        .btn-ghost {
+            background: rgba(255,255,255,0.03);
+            color: var(--text);
+            border: 1px solid var(--border-bright);
+            backdrop-filter: blur(10px);
+        }
+        .btn-ghost:hover {
+            transform: translateY(-4px) scale(1.02);
+            background: rgba(255,255,255,0.08);
+            border-color: rgba(255,255,255,0.3);
+            box-shadow: 0 8px 30px rgba(0,0,0,0.2);
+        }
+
+        /* SCROLL INDICATOR */
+        .scroll-indicator {
+            position: absolute;
+            bottom: 3rem;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.75rem;
+            color: var(--text-dim);
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            opacity: 0;
+            animation: scroll-fade 2s 2.5s ease forwards;
+            font-family: var(--font-mono);
+        }
+        @keyframes scroll-fade { to { opacity: 1; } }
+        .scroll-line {
+            width: 2px;
+            height: 50px;
+            background: linear-gradient(to bottom, var(--accent-2), transparent);
+            border-radius: 2px;
+            animation: scroll-line 2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+            transform-origin: top;
+        }
+        @keyframes scroll-line {
+            0% { transform: scaleY(0); opacity: 0; }
+            50% { transform: scaleY(1); opacity: 1; }
+            100% { transform: scaleY(1) translateY(100%); opacity: 0; }
+        }
+
+        /* TERMINAL MOCKUP */
+        .terminal-section { padding: clamp(3rem, 8vh, 6rem) 0; }
+        .terminal {
+            background: #06070d;
+            border: 1px solid var(--border-bright);
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 40px 100px rgba(0,0,0,0.8), 0 0 0 1px rgba(255,255,255,0.03), inset 0 1px 0 rgba(255,255,255,0.08);
+            position: relative;
+        }
+        .terminal::before {
+            content: ''; position: absolute; inset: 0; pointer-events: none;
+            background: linear-gradient(135deg, rgba(255,255,255,0.02) 0%, transparent 100%);
+        }
+        
+        .terminal-bar {
+            background: #0c0d17;
+            border-bottom: 1px solid var(--border);
+            padding: 1rem 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+        .terminal-dots { display: flex; gap: 0.5rem; }
+        .terminal-dots span {
+            width: 12px; height: 12px;
+            border-radius: 50%;
+            transition: filter 0.3s;
+        }
+        .terminal:hover .terminal-dots span { filter: brightness(1.2); }
+        .dot-red { background: #ff5f57; box-shadow: 0 0 5px rgba(255,95,87,0.4); }
+        .dot-yellow { background: #febc2e; box-shadow: 0 0 5px rgba(254,188,46,0.4); }
+        .dot-green { background: #28c840; box-shadow: 0 0 5px rgba(40,200,64,0.4); }
+        
+        .terminal-title {
+            flex: 1;
+            text-align: center;
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            letter-spacing: 0.05em;
+        }
+        
+        .terminal-body {
+            padding: 2.5rem;
+            font-family: var(--font-mono);
+            font-size: 0.85rem;
+            line-height: 1.8;
+            overflow-x: auto;
+            color: #d1d5db;
+        }
+        .t-prompt { color: var(--accent-3); font-weight: bold; }
+        .t-cmd { color: #f3f4f6; font-weight: 700; text-shadow: 0 0 2px rgba(255,255,255,0.2); }
+        .t-comment { color: #6b7280; font-style: italic; }
+        .t-output { color: #9ca3af; }
+        .t-highlight { color: var(--accent-2); font-weight: 700; }
+        .t-success { color: #34d399; }
+        .t-title {
+            color: var(--accent);
+            font-weight: 800;
+            text-shadow: 0 0 8px rgba(139,127,255,0.4);
+        }
+        .t-ascii {
+            color: var(--accent-2);
+            text-shadow: 0 0 5px rgba(52, 224, 200, 0.4);
+            white-space: pre;
+            line-height: 1.15;
+            display: block;
+            margin: 1.2rem 0;
+        }
+
+        /* SECTION HEADING */
+        .section-head { margin-bottom: 4.5rem; position: relative; z-index: 2; }
+        .section-head.centered { text-align: center; }
+        .section-eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.15em;
+            color: var(--accent-3);
+            margin-bottom: 1.2rem;
+        }
+        .section-eyebrow::before {
+            content: '♦';
+            display: inline-block;
+            color: var(--accent-3);
+            font-size: 1.1em;
+            animation: float-icon 3s ease-in-out infinite;
+        }
+        @keyframes float-icon { 0%, 100%{transform: translateY(0);} 50%{transform: translateY(-3px);} }
+        .section-head.centered .section-eyebrow::before { display: inline-block; }
+        
+        .section-head h2 {
+            font-family: var(--font-display);
+            font-size: clamp(2.5rem, 5vw, 4.2rem);
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            line-height: 1.1;
+            background: linear-gradient(to right, #fff, #b4b8d9);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .section-head p {
+            margin-top: 1.2rem;
+            color: var(--text-muted);
+            font-size: 1.15rem;
+            line-height: 1.8;
+            max-width: 55ch;
+        }
+        .section-head.centered p { margin: 1.2rem auto 0; }
+
+        /* FEATURES */
+        .features-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 2px;
+            border: 1px solid var(--border-bright);
+            border-radius: 24px;
+            overflow: hidden;
+            background: var(--border);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+        }
+        @media (max-width: 768px) {
+            .features-grid { grid-template-columns: 1fr; }
+        }
+        .feature-item {
+            background: var(--bg-2);
+            padding: clamp(2rem, 5vw, 3.5rem);
+            transition: background 0.4s;
+            position: relative;
+            overflow: hidden;
+            z-index: 1;
+        }
+        .feature-item::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(800px circle at var(--mx, 50%) var(--my, -50%), rgba(124,106,255,0.15), transparent 40%);
+            z-index: -1;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+            pointer-events: none;
+        }
+        .feature-item:hover::before { opacity: 1; }
+        
+        .feature-icon {
+            width: 56px; height: 56px;
+            border-radius: 16px;
+            border: 1px solid rgba(255,255,255,0.08);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.6rem;
+            margin-bottom: 1.8rem;
+            background: rgba(255,255,255,0.02);
+            position: relative;
+            z-index: 1;
+            transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.4s;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        .feature-item:hover .feature-icon { transform: translateY(-5px) scale(1.05); }
+        .feature-icon.c1 { color: var(--accent); box-shadow: inset 0 0 15px rgba(139,127,255,0.1); }
+        .feature-icon.c2 { color: var(--accent-2); box-shadow: inset 0 0 15px rgba(52,224,200,0.1); }
+        .feature-icon.c3 { color: var(--accent-3); box-shadow: inset 0 0 15px rgba(244,114,182,0.1); }
+        .feature-icon.c4 { color: #fbbf24; box-shadow: inset 0 0 15px rgba(251,191,36,0.1); }
+        
+        .feature-item h3 {
+            font-family: var(--font-display);
+            font-size: 1.4rem;
+            font-weight: 800;
+            margin-bottom: 0.8rem;
+            color: #fff;
+            position: relative;
+            z-index: 1;
+        }
+        .feature-item p {
+            color: var(--text-muted);
+            font-size: 1.05rem;
+            line-height: 1.8;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* INSTALL / TABS */
+        .install-box {
+            background: #090a14;
+            border: 1px solid var(--border-bright);
+            border-radius: 24px;
+            overflow: hidden;
+            box-shadow: 0 30px 60px rgba(0,0,0,0.4);
+        }
+        .install-tabs {
+            display: flex;
+            border-bottom: 1px solid var(--border);
+            background: rgba(255,255,255,0.015);
+        }
+        .tab-btn {
+            flex: 1;
+            padding: 1.25rem;
+            font-family: var(--font-mono);
+            font-size: 0.85rem;
+            font-weight: 700;
+            cursor: pointer;
+            border: none;
+            background: transparent;
+            color: var(--text-dim);
+            transition: all 0.3s;
+            border-bottom: 2px solid transparent;
+            letter-spacing: 0.05em;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.6rem;
+        }
+        .tab-btn.active {
+            color: #fff;
+            border-bottom-color: var(--accent);
+            background: linear-gradient(to top, rgba(139,127,255,0.08), transparent);
+        }
+        .tab-btn:hover:not(.active) { color: var(--text-muted); background: rgba(255,255,255,0.02); }
+        .install-content { padding: 3rem; }
+        @media (max-width: 640px) { .install-content { padding: 1.5rem; } }
+        
+        .tab-panel { display: none; animation: fade-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards; opacity: 0; transform: translateY(10px); }
+        .tab-panel.active { display: block; }
+        @keyframes fade-up { to { opacity: 1; transform: translateY(0); } }
+
+        .install-step {
+            padding-bottom: 2.5rem;
+            margin-bottom: 2.5rem;
+            border-bottom: 1px dashed rgba(255,255,255,0.1);
+        }
+        .install-step:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+        .step-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--accent-2);
+            margin-bottom: 1rem;
+        }
+        .step-label::before {
+            content: attr(data-num);
+            width: 24px; height: 24px;
+            border-radius: 50%;
+            background: rgba(52,224,200,0.15);
+            color: var(--accent-2);
+            border: 1px solid rgba(52,224,200,0.3);
+            font-size: 0.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+        }
+        .install-step h3 { font-family: var(--font-display); font-size: 1.3rem; font-weight: 800; margin-bottom: 0.6rem; color: #fff; }
+        .install-step p { color: var(--text-muted); font-size: 1rem; margin-bottom: 1.5rem; line-height: 1.8; }
+        
+        .code-block {
+            background: #040408;
+            border: 1px solid rgba(255,255,255,0.05);
+            border-radius: 12px;
+            padding: 1.5rem 1.8rem;
+            position: relative;
+            overflow-x: auto;
+            box-shadow: inset 0 2px 10px rgba(0,0,0,0.5);
+        }
+        .code-block code, .code-block pre code {
+            font-family: var(--font-mono);
+            font-size: 0.9rem;
+            line-height: 1.9;
+            color: #d1d5db;
+            white-space: pre;
+        }
+        .code-block .c-comment { color: #6b7280; font-style: italic; }
+        .code-block .c-cmd { color: var(--accent-2); font-weight: bold; }
+        .code-block .c-path { color: #fcd34d; }
+
+        .copy-btn {
+            position: absolute;
+            top: 1rem; right: 1rem;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            color: var(--text-muted);
+            padding: 0.45rem 0.9rem;
+            border-radius: 8px;
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.25s;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            backdrop-filter: blur(5px);
+        }
+        .copy-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 4px 12px rgba(139,127,255,0.3); }
+        .copy-btn.copied { background: #065f46; color: #34d399; border-color: #059669; }
+
+        /* CTA SECTION / FINAL STEP */
+        .cta-section { text-align: center; padding: clamp(5rem, 10vh, 8rem) 0; }
+        .cta-card {
+            background: linear-gradient(145deg, rgba(12,13,26,0.9), rgba(7,8,15,0.95));
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 32px;
+            padding: clamp(3.5rem, 8vw, 7rem);
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 40px 80px rgba(0,0,0,0.5);
+        }
+        .cta-card::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(ellipse 70% 70% at 50% -20%, rgba(139,127,255,0.15), transparent 70%);
+            pointer-events: none;
+        }
+        .cta-card h2 {
+            font-family: var(--font-display);
+            font-size: clamp(2rem, 4vw, 3.2rem);
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            margin-bottom: 1.4rem;
+            position: relative;
+            color: #fff;
+        }
+        .cta-card p {
+            color: var(--text-muted);
+            font-size: 1.15rem;
+            line-height: 1.8;
+            max-width: 52ch;
+            margin: 0 auto 3rem;
+            position: relative;
+        }
+
+        /* FOOTER */
+        footer {
+            border-top: 1px solid var(--border-bright);
+            background: #040509;
+            padding: 4rem 0 2rem;
+            position: relative;
+        }
+        footer::before {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+            background: linear-gradient(90deg, transparent, var(--accent), transparent);
+            opacity: 0.5;
+        }
+        .footer-brand .brand-name {
+            font-family: var(--font-display);
+            font-size: 1.3rem;
+            font-weight: 800;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            color: #fff;
+            justify-content: center;
+        }
+        .footer-brand p {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            line-height: 1.8;
+            max-width: 60ch;
+            margin: 0 auto;
+            text-align: center;
+        }
+
+        /* REVEAL ANIMATIONS */
+        .reveal {
+            opacity: 0;
+            transform: translateY(40px);
+            transition: opacity 1s cubic-bezier(0.16, 1, 0.3, 1), transform 1s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .reveal.visible { opacity: 1; transform: translateY(0); }
+
+    </style>
+</head>
+<body>
+<div class="aurora">
+    <div class="aurora-blob"></div>
+    <div class="aurora-blob"></div>
+    <div class="aurora-blob"></div>
+</div>
+<div class="grid-overlay"></div>
+
+<!-- NAVIGATION -->
+<nav class="nav" id="nav">
+    <a href="#" class="nav-logo">
+        <span class="logo-dot"></span>
+        MC-TUNNEL
+    </a>
+    <ul class="nav-links">
+        <li><a href="#architecture">Kiến Trúc</a></li>
+        <li><a href="#install">Cài Đặt</a></li>
+        <li><a href="#join">Vào Game</a></li>
+    </ul>
+    <a href="#install" class="nav-cta">
+        <i class="ri-terminal-box-fill"></i> Get Started
+    </a>
+</nav>
+
+<!-- HERO SECTION -->
+<div class="container">
+    <header class="hero">
+        <div class="hero-badge">
+            <span class="badge-dot"></span>
+            Hướng Dẫn Thiết Lập Client
+        </div>
+        <h1>
+            <span class="word"><span class="word-inner grd">MINECRAFT</span></span><br>
+            <span class="word"><span class="word-inner dim">TUNNEL</span></span>
+        </h1>
+        <p class="hero-sub">"Kết nối không chỉ là những dòng lệnh TCP gửi qua lại... Mà là nhịp cầu số an toàn đưa ta vào thế giới sáng tạo vô tận!"</p>
+        <div class="hero-actions">
+            <a href="#install" class="btn btn-primary"><i class="ri-rocket-2-fill"></i> Bắt đầu cấu hình</a>
+            <a href="#architecture" class="btn btn-ghost"><i class="ri-share-line"></i> Nguyên lý hoạt động</a>
+        </div>
+        <div class="scroll-indicator">
+            <span>Scroll to discover</span>
+            <div class="scroll-line"></div>
+        </div>
+    </header>
+</div>
+
+<main>
+    <!-- ARCHITECTURE / TERMINAL -->
+    <section id="architecture" class="terminal-section container reveal">
+        <div class="section-head centered">
+            <div class="section-eyebrow">Tổng quan luồng dữ liệu</div>
+            <h2>Kiến Trúc Hệ Thống</h2>
+            <p>Mô phỏng đường đi của dữ liệu từ máy tính cá nhân tới máy chủ đích.</p>
+        </div>
+        <div class="terminal">
+            <div class="terminal-bar">
+                <div class="terminal-dots">
+                    <span class="dot-red"></span>
+                    <span class="dot-yellow"></span>
+                    <span class="dot-green"></span>
+                </div>
+                <div class="terminal-title">bash — system-architecture</div>
+            </div>
+            <div class="terminal-body">
+<span class="t-comment"># Memory Hierarchy Analogy - Mô hình đường hầm Cloudflare</span>
+<div class="t-ascii">   [Minecraft Client]
+           │
+   (Local Port 20000)
+           ▼
+     [Cloudflared]
+           │
+  (Bảo Mật & Mã Hóa)
+           ▼
+ [Cloudflare Network]
+           │
+        (Tunnel)
+           ▼
+ [Server cc.aniw.xyz]</div>
+<span class="t-prompt">→</span> <span class="t-success">Connection established successfully.</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- EXPLANATION FEATURES -->
+    <section class="container reveal">
+        <div class="features-grid reveal">
+            <div class="feature-item">
+                <div class="feature-icon c1"><i class="ri-gamepad-line"></i></div>
+                <h3>Minecraft Client</h3>
+                <p>Nơi bắt đầu cuộc hành trình. Đóng vai trò như "Người lái tàu" chuẩn bị khởi hành từ máy tính của bạn.</p>
+            </div>
+            <div class="feature-item">
+                <div class="feature-icon c2"><i class="ri-route-line"></i></div>
+                <h3>Cloudflared Local</h3>
+                <p>Khởi chạy tại <code>127.0.0.1:20000</code>. Là cổng dịch chuyển không gian (Portal) được mở ngay trên thiết bị của bạn.</p>
+            </div>
+            <div class="feature-item">
+                <div class="feature-icon c3"><i class="ri-shield-keyhole-line"></i></div>
+                <h3>Bảo Mật Kép</h3>
+                <p>Bảo vệ địa chỉ IP thật của hệ thống khỏi các cuộc tấn công DDoS, mã hóa luồng dữ liệu TCP trực tiếp.</p>
+            </div>
+            <div class="feature-item">
+                <div class="feature-icon c4"><i class="ri-server-line"></i></div>
+                <h3>cc.aniw.xyz</h3>
+                <p>Tọa độ không gian đích đến cuối cùng, nơi lưu trữ thế giới Minecraft đang chờ đón bạn tham gia.</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- INSTALLATION TABS -->
+    <section id="install" class="container">
+        <div class="section-head centered reveal">
+            <div class="section-eyebrow">Cài đặt & Thực thi</div>
+            <h2>Khởi tạo Tunnel</h2>
+            <p>Chọn nền tảng hệ điều hành của bạn để xem lệnh kết nối tương ứng.</p>
+        </div>
+
+        <div class="install-box reveal">
+            <div class="install-tabs">
+                <button class="tab-btn active" data-tab="windows">
+                    <i class="ri-windows-fill"></i> Windows
+                </button>
+                <button class="tab-btn" data-tab="macos">
+                    <i class="ri-apple-fill"></i> macOS
+                </button>
+                <button class="tab-btn" data-tab="linux">
+                    <i class="ri-ubuntu-fill"></i> Linux
+                </button>
+            </div>
+
+            <div class="install-content">
+                <!-- Tab: Windows -->
+                <div class="tab-panel active" id="windows-panel">
+                    <div class="install-step">
+                        <div class="step-label" data-num="1">Tải Binary</div>
+                        <h3>Tải Cloudflared.exe</h3>
+                        <p>Tải công cụ Cloudflared cho Windows và lưu vào một thư mục bất kỳ (ví dụ <code>C:\Cloudflare\</code>).</p>
+                        <a href="https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe" class="btn btn-primary" style="margin-top: 0.8rem; padding: 0.7rem 1.5rem; font-size: 0.85rem;">
+                            <i class="ri-download-cloud-2-line"></i> Tải xuống trực tiếp (.exe)
+                        </a>
+                    </div>
+                    <div class="install-step">
+                        <div class="step-label" data-num="2">Chạy Lệnh</div>
+                        <h3>Khởi tạo kết nối</h3>
+                        <p>Truy cập vào thư mục chứa file exe, nhấn tổ hợp phím <kbd class="bg-white/10 px-1.5 py-0.5 rounded border border-white/20 font-mono text-sm">Ctrl + L</kbd> (để trỏ vào thanh địa chỉ), gõ <strong>cmd</strong> và nhấn Enter. Sau đó dán lệnh bên dưới để chạy. <br><em class="text-accent-2 text-sm">Lưu ý: Hãy giữ cửa sổ này mở trong suốt quá trình chơi game!</em></p>
+                        <div class="code-block"><pre><code><span class="c-comment"># Khởi chạy đường hầm TCP</span>
+<span class="c-cmd">.\cloudflared-windows-amd64.exe</span> access tcp --hostname <span class="c-path">cc.aniw.xyz</span> --listener 127.0.0.1:20000</code></pre>
+                            <button class="copy-btn"><i class="ri-clipboard-line"></i> Copy</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: macOS -->
+                <div class="tab-panel" id="macos-panel">
+                    <div class="install-step">
+                        <div class="step-label" data-num="1">Cài Đặt Packages</div>
+                        <h3>Cài đặt qua Homebrew</h3>
+                        <p>Mở ứng dụng <strong>Terminal</strong> và chạy lệnh sau để tải package nếu máy bạn chưa có.</p>
+                        <div class="code-block">
+                            <code><span class="c-cmd">brew install</span> cloudflare/cloudflare/cloudflared</code>
+                            <button class="copy-btn"><i class="ri-clipboard-line"></i> Copy</button>
+                        </div>
+                    </div>
+                    <div class="install-step">
+                        <div class="step-label" data-num="2">Chạy Lệnh</div>
+                        <h3>Khởi tạo kết nối</h3>
+                        <p>Sau khi tải xong, hãy chạy lệnh dưới đây để bắt đầu mở cổng dịch chuyển. <br><em class="text-accent-2 text-sm">Lưu ý: Hãy giữ cửa sổ Terminal này mở trong suốt quá trình chơi!</em></p>
+                        <div class="code-block"><pre><code><span class="c-comment"># Mở kết nối luồng TCP</span>
+<span class="c-cmd">cloudflared</span> access tcp --hostname <span class="c-path">cc.aniw.xyz</span> --listener 127.0.0.1:20000</code></pre>
+                            <button class="copy-btn"><i class="ri-clipboard-line"></i> Copy</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Linux -->
+                <div class="tab-panel" id="linux-panel">
+                    <div class="install-step">
+                        <div class="step-label" data-num="1">Tải Binary</div>
+                        <h3>Tải và Cấp quyền</h3>
+                        <p>Mở <strong>Terminal</strong>, dùng wget để tải file thực thi và cấp quyền (chmod).</p>
+                        <div class="code-block"><pre><code><span class="c-comment"># Tải file từ GitHub release</span>
+<span class="c-cmd">wget</span> -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -O cloudflared
+
+<span class="c-comment"># Cấp quyền thực thi</span>
+<span class="c-cmd">chmod</span> +x cloudflared</code></pre>
+                            <button class="copy-btn"><i class="ri-clipboard-line"></i> Copy</button>
+                        </div>
+                    </div>
+                    <div class="install-step">
+                        <div class="step-label" data-num="2">Chạy Lệnh</div>
+                        <h3>Khởi tạo kết nối</h3>
+                        <p>Chạy trực tiếp file vừa tải để thiết lập kết nối TCP tới server đích. <br><em class="text-accent-2 text-sm">Lưu ý: Hãy giữ cửa sổ Terminal này mở trong suốt quá trình chơi!</em></p>
+                        <div class="code-block"><pre><code><span class="c-comment"># Khởi động dịch vụ access tcp</span>
+<span class="c-cmd">./cloudflared</span> access tcp --hostname <span class="c-path">cc.aniw.xyz</span> --listener 127.0.0.1:20000</code></pre>
+                            <button class="copy-btn"><i class="ri-clipboard-line"></i> Copy</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- FINAL CTA -->
+    <section id="join" class="cta-section container reveal">
+        <div class="cta-card">
+            <div class="section-eyebrow mb-2">Bước Cuối Cùng</div>
+            <h2>Tham Gia Thế Giới</h2>
+            <div class="text-gray-300 space-y-3 mb-8">
+                <p>1. Mở game <strong>Minecraft</strong>.</p>
+                <p>2. Điều hướng đến <strong>Multiplayer</strong> ➔ <strong>Add Server</strong> (hoặc Direct Connection).</p>
+                <p>3. Tại ô <em>Server Address</em>, nhập chính xác: <br> <code class="text-accent-2 bg-white/5 px-4 py-2 rounded-lg text-xl tracking-widest mt-2 inline-block shadow-inner border border-white/10 font-mono">127.0.0.1:20000</code></p>
+                <p>4. Bấm <strong>Join Server</strong>. Hoàn tất!</p>
+            </div>
+            <div class="cta-btns">
+                <div class="inline-block px-5 py-2 bg-black/50 rounded-full border border-accent-2/30 text-sm animate-pulse text-accent-2">
+                    Input → [🛠️ Xử lý Tunnel] → (💡 Logic Routing) → [🎨 Trình bày Game] → Output
+                </div>
+            </div>
+        </div>
+    </section>
+</main>
+
+<!-- FOOTER -->
+<footer>
+    <div class="container">
+        <div class="footer-brand">
+            <div class="brand-name">
+                <span class="logo-dot" style="width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 15px var(--accent);animation:pulse-dot 2s ease-in-out infinite"></span>
+                MC-TUNNEL GUIDE
+            </div>
+        </div>
+    </div>
+</footer>
+
+<!-- SCRIPTS -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    // ── HERO ENTRANCE ──
+    const tl = anime.timeline({ easing: 'cubicBezier(0.16, 1, 0.3, 1)' });
+    tl.add({
+        targets: '.hero-badge',
+        translateY: ['30px', '0px'],
+        opacity: [0, 1],
+        duration: 900,
+        delay: 300
+    }).add({
+        targets: '.hero h1 .word-inner',
+        translateY: ['105%', '0%'],
+        duration: 1000,
+        delay: anime.stagger(100)
+    }, '-=500').add({
+        targets: '.hero-sub',
+        translateY: ['20px', '0px'],
+        opacity: [0, 1],
+        duration: 800
+    }, '-=600').add({
+        targets: '.hero-actions',
+        translateY: ['20px', '0px'],
+        opacity: [0, 1],
+        duration: 800
+    }, '-=600');
+
+    // ── SCROLL REVEAL ──
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                entry.target.classList.add('visible');
+                observer.unobserve(entry.target);
+            }
+        });
+    }, { threshold: 0.1, rootMargin: '0px 0px -50px 0px' });
+    document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+
+    // ── NAV SCROLL ──
+    const nav = document.getElementById('nav');
+    window.addEventListener('scroll', () => {
+        const y = window.scrollY;
+        nav.classList.toggle('scrolled', y > 60);
+    }, { passive: true });
+
+    // ── TABS CONFIGURATION ──
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const tabPanels = document.querySelectorAll('.tab-panel');
+    tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            tabBtns.forEach(b => b.classList.remove('active'));
+            tabPanels.forEach(p => p.classList.remove('active'));
+            btn.classList.add('active');
+            const panel = document.getElementById(btn.dataset.tab + '-panel');
+            if (panel) {
+                panel.style.animation = 'none';
+                panel.offsetHeight; 
+                panel.style.animation = null;
+                panel.classList.add('active');
+            }
+        });
+    });
+
+    // ── COPY BUTTONS FUNCTIONALITY ──
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const block = btn.parentElement;
+            const code = block.querySelector('code, pre code');
+            if (!code) return;
+            const text = code.innerText.trim();
+            navigator.clipboard.writeText(text).then(() => {
+                btn.classList.add('copied');
+                btn.innerHTML = '<i class="ri-check-double-line"></i> Copied!';
+                setTimeout(() => {
+                    btn.classList.remove('copied');
+                    btn.innerHTML = '<i class="ri-clipboard-line"></i> Copy';
+                }, 2500);
+            });
+        });
+    });
+
+    // ── SPOTLIGHT HOVER EFFECT ──
+    document.querySelectorAll('.feature-item').forEach(card => {
+        card.addEventListener('mousemove', e => {
+            const rect = card.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            card.style.setProperty('--mx', `${x}px`);
+            card.style.setProperty('--my', `${y}px`);
+        });
+        
+        card.addEventListener('mouseleave', () => {
+            card.style.setProperty('--mx', `50%`);
+            card.style.setProperty('--my', `50%`);
+        });
+    });
+});
+</script>
+</body>
+</html>
